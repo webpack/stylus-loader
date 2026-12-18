@@ -8,6 +8,7 @@ import {
   getStylusOptions,
   normalizeSourceMap,
   readFile,
+  stripExtendedLengthPrefix,
   trackLookups,
   urlResolver,
 } from "./utils.js";
@@ -168,7 +169,7 @@ export default async function stylusLoader(source) {
               this.addDependency(
                 path.normalize(
                   path.sep === "\\"
-                    ? importData.path.replace(/^\/\/\?\//, "")
+                    ? stripExtendedLengthPrefix(importData.path)
                     : importData.path,
                 ),
               );

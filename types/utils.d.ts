@@ -256,6 +256,13 @@ export function resolveFilename(
   context: string,
   filename: string,
 ): Promise<string | string[]>;
+/**
+ * Removes the Windows extended-length prefix (`\\?\` or `//?/`) that Stylus can add to a path.
+ * A UNC path (`\\?\UNC\server\share`) keeps its leading `\\` (or `//`).
+ * @param {string} item path
+ * @returns {string} path without the extended-length prefix
+ */
+export function stripExtendedLengthPrefix(item: string): string;
 /** @typedef {(file: string, paths: string[], ignore?: string) => string | string[] | undefined} StylusLookup */
 /**
  * Runs `fn` while Stylus's `find` and `lookup` report each path they try before the first match as a missing dependency.
