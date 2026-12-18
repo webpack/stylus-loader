@@ -375,6 +375,14 @@ function trackLookups(loaderContext, implementation, fn) {
   const { find, lookup } = stylusUtils;
 
   /**
+   * Stylus can return Windows extended-length paths (`//?/C:/…`).
+   * @param {string} item path from Stylus
+   * @returns {string} absolute path without the extended-length prefix
+   */
+  const toAbsolute = (item) =>
+    path.resolve(item.replace(/^(?:\/\/|\\\\)\?[/\\]/, ""));
+
+  /**
    * @param {StylusLookup} original original lookup
    * @returns {StylusLookup} lookup that reports the paths it tried
    */
@@ -386,8 +394,7 @@ function trackLookups(loaderContext, implementation, fn) {
       return found;
     }
 
-    const match =
-      found && path.resolve(Array.isArray(found) ? found[0] : found);
+    const match = found && toAbsolute(Array.isArray(found) ? found[0] : found);
     const candidates = stylusUtils.absolute(file) ? [file] : [];
 
     // Same order as Stylus: from the last path to the first, skipping `ignore`
@@ -400,7 +407,7 @@ function trackLookups(loaderContext, implementation, fn) {
     }
 
     for (const candidate of candidates) {
-      const absoluteCandidate = path.resolve(candidate);
+      const absoluteCandidate = toAbsolute(candidate);
 
       if (absoluteCandidate === match) {
         break;
