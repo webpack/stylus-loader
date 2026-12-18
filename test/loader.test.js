@@ -298,6 +298,60 @@ describe("loader", () => {
     t.assert.snapshot(getErrors(stats));
   });
 
+  for (const [name, loaderOptions] of [
+    ['"webpackImporter" is "true"', { webpackImporter: true }],
+    ['"webpackImporter" is "false"', { webpackImporter: false }],
+    [
+      '"implementation" is a function wrapping Stylus',
+      {
+        webpackImporter: false,
+        implementation: (
+          /** @type {string} */ source,
+          /** @type {import("stylus").RenderOptions} */ options,
+        ) => require("stylus")(source, options),
+      },
+    ],
+  ]) {
+    it(`should track the paths Stylus tried before an import as missing dependencies when ${name}`, async () => {
+      const testId = "./import-paths-shadow.styl";
+      const shadowPath = path.resolve(__dirname, "fixtures", "paths-shadow");
+      const compiler = getCompiler(testId, {
+        ...loaderOptions,
+        stylusOptions: {
+          paths: [
+            path.resolve(shadowPath, "lower"),
+            path.resolve(shadowPath, "fallback"),
+          ],
+        },
+      });
+      const stats = await compile(compiler);
+      const { fileDependencies, missingDependencies } = stats.compilation;
+
+      validateDependencies(missingDependencies);
+
+      assert.deepStrictEqual(getErrors(stats), []);
+      assert.strictEqual(
+        fileDependencies.has(
+          path.resolve(shadowPath, "fallback", "shadow-vars.styl"),
+        ),
+        true,
+      );
+      // Stylus searches `paths` from the last one, after the importer's directory
+      assert.strictEqual(
+        missingDependencies.has(
+          path.resolve(__dirname, "fixtures", "shadow-vars.styl"),
+        ),
+        true,
+      );
+      assert.strictEqual(
+        missingDependencies.has(
+          path.resolve(shadowPath, "lower", "shadow-vars.styl"),
+        ),
+        false,
+      );
+    });
+  }
+
   it("stylus can find modules in node_modules", async (t) => {
     const testId = "./import-fakenib.styl";
     const compiler = getCompiler(testId);
