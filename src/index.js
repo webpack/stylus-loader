@@ -8,6 +8,7 @@ import {
   getStylusOptions,
   normalizeSourceMap,
   readFile,
+  trackLookups,
   urlResolver,
 } from "./utils.js";
 
@@ -139,70 +140,72 @@ export default async function stylusLoader(source) {
     }
   }
 
-  styl.render(
-    /**
-     * @param {StylusError | null} error error
-     * @param {string} css css
-     * @returns {Promise<void>} render result
-     */
-    async (error, css) => {
-      if (error) {
-        if (error.filename) {
-          this.addDependency(path.normalize(error.filename));
-        }
-
-        const obj = new Error(error.message, { cause: error });
-
-        obj.stack = /** @type {EXPECTED_ANY} */ (null);
-
-        callback(obj);
-
-        return;
-      }
-
-      if (stylusOptions._imports && stylusOptions._imports.length > 0) {
-        for (const importData of stylusOptions._imports) {
-          if (path.isAbsolute(importData.path)) {
-            this.addDependency(
-              path.normalize(
-                path.sep === "\\"
-                  ? importData.path.replace(/^\/\/\?\//, "")
-                  : importData.path,
-              ),
-            );
-          } else {
-            this.addDependency(path.resolve(process.cwd(), importData.path));
+  trackLookups(this, implementation, () =>
+    styl.render(
+      /**
+       * @param {StylusError | null} error error
+       * @param {string} css css
+       * @returns {Promise<void>} render result
+       */
+      async (error, css) => {
+        if (error) {
+          if (error.filename) {
+            this.addDependency(path.normalize(error.filename));
           }
-        }
-      }
 
-      // @ts-expect-error no types are shipped for this
-      let map = styl.sourcemap;
+          const obj = new Error(error.message, { cause: error });
 
-      if (map && useSourceMap) {
-        map = normalizeSourceMap(
-          map,
-          /** @type {string} */ (stylusOptions.dest),
-        );
+          obj.stack = /** @type {EXPECTED_ANY} */ (null);
 
-        try {
-          map.sourcesContent = await Promise.all(
-            map.sources.map(
-              /**
-               * @param {string} file file
-               * @returns {Promise<string>} file contents
-               */
-              async (file) => (await readFile(this.fs, file)).toString(),
-            ),
-          );
-        } catch (err) {
-          callback(/** @type {Error} */ (err));
+          callback(obj);
 
           return;
         }
-      }
 
-      callback(null, css, map);
-    },
+        if (stylusOptions._imports && stylusOptions._imports.length > 0) {
+          for (const importData of stylusOptions._imports) {
+            if (path.isAbsolute(importData.path)) {
+              this.addDependency(
+                path.normalize(
+                  path.sep === "\\"
+                    ? importData.path.replace(/^\/\/\?\//, "")
+                    : importData.path,
+                ),
+              );
+            } else {
+              this.addDependency(path.resolve(process.cwd(), importData.path));
+            }
+          }
+        }
+
+        // @ts-expect-error no types are shipped for this
+        let map = styl.sourcemap;
+
+        if (map && useSourceMap) {
+          map = normalizeSourceMap(
+            map,
+            /** @type {string} */ (stylusOptions.dest),
+          );
+
+          try {
+            map.sourcesContent = await Promise.all(
+              map.sources.map(
+                /**
+                 * @param {string} file file
+                 * @returns {Promise<string>} file contents
+                 */
+                async (file) => (await readFile(this.fs, file)).toString(),
+              ),
+            );
+          } catch (err) {
+            callback(/** @type {Error} */ (err));
+
+            return;
+          }
+        }
+
+        callback(null, css, map);
+      },
+    ),
   );
 }

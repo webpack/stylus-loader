@@ -162,6 +162,11 @@ export type RawSourceMap = {
   file?: string | undefined;
 };
 export type Resolver = (context: string, request: string) => Promise<string>;
+export type StylusLookup = (
+  file: string,
+  paths: string[],
+  ignore?: string,
+) => string | string[] | undefined;
 export type Dependency = {
   /**
    * original line number
@@ -251,6 +256,21 @@ export function resolveFilename(
   context: string,
   filename: string,
 ): Promise<string | string[]>;
+/** @typedef {(file: string, paths: string[], ignore?: string) => string | string[] | undefined} StylusLookup */
+/**
+ * Runs `fn` while Stylus's `find` and `lookup` report each path they try before the first match as a missing dependency.
+ * A file created at such a path changes what Stylus imports, so it must invalidate the cache and trigger a watch rebuild.
+ * @template T
+ * @param {LoaderContext} loaderContext loader context
+ * @param {(source: string, options: StylusOptions) => Renderer} implementation Stylus implementation that runs the lookups
+ * @param {() => T} fn synchronous function that runs the lookups
+ * @returns {T} result of `fn`
+ */
+export function trackLookups<T>(
+  loaderContext: LoaderContext,
+  implementation: (source: string, options: StylusOptions) => Renderer,
+  fn: () => T,
+): T;
 /**
  * @param {{ nocheck?: boolean, paths?: string[] } | boolean=} options url resolver options
  * @returns {EXPECTED_ANY} url resolver function

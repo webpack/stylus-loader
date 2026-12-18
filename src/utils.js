@@ -354,6 +354,82 @@ async function resolveFilename(
   return result;
 }
 
+/** @typedef {(file: string, paths: string[], ignore?: string) => string | string[] | undefined} StylusLookup */
+
+/**
+ * Runs `fn` while Stylus's `find` and `lookup` report each path they try before the first match as a missing dependency.
+ * A file created at such a path changes what Stylus imports, so it must invalidate the cache and trigger a watch rebuild.
+ * @template T
+ * @param {LoaderContext} loaderContext loader context
+ * @param {(source: string, options: StylusOptions) => Renderer} implementation Stylus implementation that runs the lookups
+ * @param {() => T} fn synchronous function that runs the lookups
+ * @returns {T} result of `fn`
+ */
+function trackLookups(loaderContext, implementation, fn) {
+  // A function wrapping Stylus has no `utils`: assume it wraps this Stylus.
+  // `@types/stylus` declares `paths` as a string
+  const stylusUtils =
+    /** @type {{ find: StylusLookup, lookup: StylusLookup, absolute: (file: string) => boolean }} */ (
+      /** @type {{ utils?: unknown }} */ (implementation).utils || utils
+    );
+  const { find, lookup } = stylusUtils;
+
+  /**
+   * Stylus can return Windows extended-length paths (`//?/C:/…`).
+   * @param {string} item path from Stylus
+   * @returns {string} absolute path without the extended-length prefix
+   */
+  const toAbsolute = (item) =>
+    path.resolve(item.replace(/^(?:\/\/|\\\\)\?[/\\]/, ""));
+
+  /**
+   * @param {StylusLookup} original original lookup
+   * @returns {StylusLookup} lookup that reports the paths it tried
+   */
+  const track = (original) => (file, paths, ignore) => {
+    const found = original(file, paths, ignore);
+
+    // A glob matches a set of files, not one path
+    if (isDynamicPattern(file)) {
+      return found;
+    }
+
+    const match = found && toAbsolute(Array.isArray(found) ? found[0] : found);
+    const candidates = stylusUtils.absolute(file) ? [file] : [];
+
+    // Same order as Stylus: from the last path to the first, skipping `ignore`
+    for (let i = paths.length - 1; i >= 0; i--) {
+      const candidate = path.join(paths[i], file);
+
+      if (candidate !== ignore) {
+        candidates.push(candidate);
+      }
+    }
+
+    for (const candidate of candidates) {
+      const absoluteCandidate = toAbsolute(candidate);
+
+      if (absoluteCandidate === match) {
+        break;
+      }
+
+      loaderContext.addMissingDependency(absoluteCandidate);
+    }
+
+    return found;
+  };
+
+  stylusUtils.find = track(find);
+  stylusUtils.lookup = track(lookup);
+
+  try {
+    return fn();
+  } finally {
+    stylusUtils.find = find;
+    stylusUtils.lookup = lookup;
+  }
+}
+
 /**
  * @param {LoaderContext["fs"]} inputFileSystem input file system
  * @param {string} filepath file path
@@ -542,8 +618,12 @@ async function getDependencies(
   // @ts-expect-error no types are shipped for this
   const visitor = new ImportVisitor(ast, newOptions);
 
-  // @ts-expect-error no types are shipped for this
-  visitor.visit(ast);
+  trackLookups(
+    loaderContext,
+    stylus,
+    // @ts-expect-error no types are shipped for this
+    () => visitor.visit(ast),
+  );
 
   await Promise.all(
     [...dependencies].map(async (result) => {
@@ -1072,5 +1152,6 @@ export {
   normalizeSourceMap,
   readFile,
   resolveFilename,
+  trackLookups,
   urlResolver,
 };
