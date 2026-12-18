@@ -354,6 +354,18 @@ async function resolveFilename(
   return result;
 }
 
+/**
+ * Removes the Windows extended-length prefix (`\\?\` or `//?/`) that Stylus can add to a path.
+ * A UNC path (`\\?\UNC\server\share`) keeps its leading `\\` (or `//`).
+ * @param {string} item path
+ * @returns {string} path without the extended-length prefix
+ */
+function stripExtendedLengthPrefix(item) {
+  return item.replace(/^(?:\/\/|\\\\)\?[/\\](unc[/\\])?/i, (prefix, unc) =>
+    unc ? prefix.slice(0, 2) : "",
+  );
+}
+
 /** @typedef {(file: string, paths: string[], ignore?: string) => string | string[] | undefined} StylusLookup */
 
 /**
@@ -379,8 +391,7 @@ function trackLookups(loaderContext, implementation, fn) {
    * @param {string} item path from Stylus
    * @returns {string} absolute path without the extended-length prefix
    */
-  const toAbsolute = (item) =>
-    path.resolve(item.replace(/^(?:\/\/|\\\\)\?[/\\]/, ""));
+  const toAbsolute = (item) => path.resolve(stripExtendedLengthPrefix(item));
 
   /**
    * @param {StylusLookup} original original lookup
@@ -552,9 +563,9 @@ async function getDependencies(
       let { filename, paths } = this;
 
       if (path.sep === "\\") {
-        filename = filename.replace(/^\\\\\?\\/, "");
+        filename = stripExtendedLengthPrefix(filename);
         paths = paths.map((/** @type {string} */ item) =>
-          item.replace(/^\\\\\?\\/, ""),
+          stripExtendedLengthPrefix(item),
         );
       }
 
@@ -562,7 +573,7 @@ async function getDependencies(
 
       if (found && path.sep === "\\") {
         found = found.map((/** @type {string} */ item) =>
-          item.replace(/^\/\/\?\//, ""),
+          stripExtendedLengthPrefix(item),
         );
       }
 
@@ -581,7 +592,7 @@ async function getDependencies(
 
         if (found && path.sep === "\\") {
           found = found.map((/** @type {string} */ item) =>
-            item.replace(/^\/\/\?\//, ""),
+            stripExtendedLengthPrefix(item),
           );
         }
       }
@@ -878,7 +889,7 @@ async function createEvaluator(loaderContext, code, options) {
         let { filename } = node;
 
         if (path.sep === "\\") {
-          filename = filename.replace(/^\/\/\?\//, "");
+          filename = stripExtendedLengthPrefix(filename);
         }
 
         const isEntrypoint = getResourcePath(loaderContext) === filename;
@@ -1002,7 +1013,7 @@ function urlResolver(options = {}) {
     let { filename } = url;
 
     if (path.sep === "\\") {
-      filename = filename.replace(/^\/\/\?\//, "");
+      filename = stripExtendedLengthPrefix(filename);
     }
 
     // @ts-expect-error no types are shipped for this
@@ -1036,13 +1047,13 @@ function urlResolver(options = {}) {
         ..._paths,
         ...(path.sep === "\\"
           ? this.paths.map((/** @type {string} */ item) =>
-              path.normalize(item.replace(/^\/\/\?\//, "")),
+              path.normalize(stripExtendedLengthPrefix(item)),
             )
           : this.paths),
       ]);
 
       if (path.sep === "\\" && pathname) {
-        pathname = pathname.replace(/^\\\\\?\\/, "");
+        pathname = stripExtendedLengthPrefix(pathname);
       }
 
       if (!pathname) {
@@ -1129,7 +1140,7 @@ function normalizeSourceMap(map, rootContext) {
 
   newMap.sources = newMap.sources.map((source) => {
     if (path.sep === "\\") {
-      source = path.normalize(source.replace(/^\/\/\?\//, ""));
+      source = path.normalize(stripExtendedLengthPrefix(source));
     }
 
     const sourceType = getURLType(source);
@@ -1152,6 +1163,7 @@ export {
   normalizeSourceMap,
   readFile,
   resolveFilename,
+  stripExtendedLengthPrefix,
   trackLookups,
   urlResolver,
 };
