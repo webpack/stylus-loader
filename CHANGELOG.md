@@ -1,5 +1,13 @@
 # Changelog
 
+## 9.1.2
+
+### Patch Changes
+
+- Map Windows extended-length UNC paths (`\\?\UNC\server\share`) to `\\server\share` instead of a path relative to the current directory, so imports and dependencies on network shares resolve correctly. (by [@alexander-akait](https://github.com/alexander-akait) in [#487](https://github.com/webpack/stylus-loader/pull/487))
+
+- Track the paths Stylus tried before the file it imported as missing dependencies, so adding a file that shadows an import invalidates the persistent cache and triggers a watch rebuild. (by [@alexander-akait](https://github.com/alexander-akait) in [#485](https://github.com/webpack/stylus-loader/pull/485))
+
 ## 9.1.1
 
 ### Patch Changes
